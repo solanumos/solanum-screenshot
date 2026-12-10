@@ -25,6 +25,9 @@ folder() {
 
 start() {
   local where area dir name file at=1 recorder
+  mkdir -p "${state%/*}"
+  exec 9>"$state.lock"
+  flock -n 9 || exit 0
   if recording; then
     echo "already recording; solanum-record stop ends it" >&2
     exit 1
@@ -36,7 +39,7 @@ start() {
     where=(-o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')")
   fi
   dir="$(folder)"
-  mkdir -p "$dir" "${state%/*}"
+  mkdir -p "$dir"
   name="$dir/Recording from $(date '+%Y-%m-%d %H-%M-%S')"
   file="$name.mp4"
   while [[ -e $file ]]; do
@@ -44,7 +47,7 @@ start() {
     file="$name ($at).mp4"
   done
   printf '%s\n' "$file" >"$state"
-  wf-recorder -y -f "$file" "${where[@]}" </dev/null >/dev/null 2>&1 &
+  wf-recorder -y -f "$file" "${where[@]}" </dev/null >/dev/null 2>&1 9>&- &
   recorder=$!
   sleep 1
   if ! kill -0 "$recorder" 2>/dev/null; then
