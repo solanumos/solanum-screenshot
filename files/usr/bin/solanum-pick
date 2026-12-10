@@ -53,20 +53,44 @@ field() {
 }
 
 join() {
-  local code="${1#WIFI:}" name password hidden action problem connect
+  local code="${1#WIFI:}" name password hidden kind action problem connect uuid management key=psk
   name="$(field "$code" S)" || name=""
   password="$(field "$code" P)" || password=""
   hidden="$(field "$code" H)" || hidden=false
+  kind="$(field "$code" T)" || kind=WPA
   action="$(notify-send -a Pick -t 0 -A default=Join "Wi-Fi code for $name" "Click to join this network.")" || true
   [[ $action == default ]] || return 0
-  connect=(device wifi connect "$name")
-  [[ -z $password ]] || connect+=(password "$password")
-  [[ $hidden != true ]] || connect+=(hidden yes)
-  if problem="$(nmcli "${connect[@]}" 2>&1)"; then
+  if [[ -z $password || ${kind^^} == NOPASS ]]; then
+    connect=(device wifi connect "$name")
+    [[ $hidden != true ]] || connect+=(hidden yes)
+    if problem="$(nmcli "${connect[@]}" 2>&1)"; then
+      tell "Wi-Fi joined" "$name"
+    else
+      tell "Wi-Fi not joined" "${problem##*$'\n'}"
+    fi
+    return 0
+  fi
+  case "${kind^^}" in
+    WEP) management=none key=wep-key0 ;;
+    SAE) management=sae ;;
+    *) management=wpa-psk ;;
+  esac
+  [[ $hidden == true ]] || hidden=false
+  if ! problem="$(nmcli connection add type wifi con-name "$name" ifname '*' ssid "$name" wifi.hidden "$hidden" wifi-sec.key-mgmt "$management" 2>&1)"; then
+    tell "Wi-Fi not joined" "${problem##*$'\n'}"
+    return 0
+  fi
+  uuid="$(sed -n 's/.*(\([0-9a-f-]\{36\}\)) successfully added.*/\1/p' <<<"$problem")"
+  secret="$(mktemp)"
+  trap 'rm -f "$image" "$secret"' EXIT
+  printf '802-11-wireless-security.%s:%s\n' "$key" "$password" >"$secret"
+  if problem="$(nmcli connection up uuid "$uuid" passwd-file "$secret" 2>&1)"; then
     tell "Wi-Fi joined" "$name"
   else
+    nmcli connection delete uuid "$uuid" >/dev/null 2>&1 || true
     tell "Wi-Fi not joined" "${problem##*$'\n'}"
   fi
+  rm -f "$secret"
 }
 
 qr() {
