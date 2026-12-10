@@ -23,6 +23,15 @@ folder() {
   printf '%s/Recordings\n' "$videos"
 }
 
+guard() {
+  while kill -0 "$1" 2>/dev/null; do
+    if pgrep -xu "$(id -u)" swaylock >/dev/null; then
+      exec "$0" stop
+    fi
+    sleep 1
+  done
+}
+
 start() {
   local where area dir name file at=1 recorder
   mkdir -p "${state%/*}"
@@ -55,6 +64,7 @@ start() {
     tell "Can't record" "wf-recorder stopped as soon as it started, so nothing was recorded."
     exit 1
   fi
+  guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
 }
 
 stop() {
