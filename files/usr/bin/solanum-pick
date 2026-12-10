@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "usage: solanum-pick text" >&2
+  echo "usage: solanum-pick qr|text" >&2
   exit 1
 }
 
@@ -16,6 +16,61 @@ capture() {
   image="$(mktemp --suffix .png)"
   trap 'rm -f "$image"' EXIT
   grim -g "$area" "$image"
+}
+
+field() {
+  local rest="$1" part char
+  while [[ -n $rest ]]; do
+    part=""
+    while [[ -n $rest ]]; do
+      char="${rest:0:1}"
+      rest="${rest:1}"
+      if [[ $char == '\' ]]; then
+        part+="${rest:0:1}"
+        rest="${rest:1}"
+      elif [[ $char == ';' ]]; then
+        break
+      else
+        part+="$char"
+      fi
+    done
+    if [[ $part == "$2:"* ]]; then
+      printf '%s' "${part#"$2:"}"
+      return 0
+    fi
+  done
+  return 1
+}
+
+join() {
+  local code="${1#WIFI:}" name password hidden action problem connect
+  name="$(field "$code" S)" || name=""
+  password="$(field "$code" P)" || password=""
+  hidden="$(field "$code" H)" || hidden=false
+  action="$(notify-send -a Pick -t 0 -A default=Join "Wi-Fi code for $name" "Click to join this network.")" || true
+  [[ $action == default ]] || return 0
+  connect=(device wifi connect "$name")
+  [[ -z $password ]] || connect+=(password "$password")
+  [[ $hidden != true ]] || connect+=(hidden yes)
+  if problem="$(nmcli "${connect[@]}" 2>&1)"; then
+    tell "Wi-Fi joined" "$name"
+  else
+    tell "Wi-Fi not joined" "${problem##*$'\n'}"
+  fi
+}
+
+qr() {
+  local found
+  capture
+  found="$(zbarimg --quiet --raw "$image" 2>/dev/null)" || found=""
+  if [[ -z $found ]]; then
+    tell "No QR code there" "Pick the area around the code and try again."
+  elif [[ $found == WIFI:*S:* ]]; then
+    join "$found"
+  else
+    wl-copy -- "$found"
+    tell "QR code copied" "$found"
+  fi
 }
 
 text() {
@@ -44,6 +99,7 @@ text() {
 }
 
 case "${1:-}" in
+  qr) qr ;;
   text) text ;;
   *) usage ;;
 esac
