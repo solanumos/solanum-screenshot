@@ -56,7 +56,7 @@ start() {
     file="$name ($at).mp4"
   done
   printf '%s\n' "$file" >"$state"
-  wf-recorder -y -f "$file" "${where[@]}" </dev/null >/dev/null 2>&1 9>&- &
+  wf-recorder -y -D -f "$file" "${where[@]}" </dev/null >/dev/null 2>&1 9>&- &
   recorder=$!
   sleep 1
   if ! kill -0 "$recorder" 2>/dev/null; then
