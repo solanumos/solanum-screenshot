@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: solanum-pick text" >&2
+  exit 1
+}
+
+tell() {
+  notify-send -a Pick "$@" || true
+}
+
+capture() {
+  local area
+  area="$(slurp -d)" || exit 0
+  image="$(mktemp --suffix .png)"
+  trap 'rm -f "$image"' EXIT
+  grim -g "$area" "$image"
+}
+
+text() {
+  local languages found problem
+  capture
+  languages="$(head -n 1 "$(/usr/lib/solanum/config screenshot languages)")"
+  problem="$(mktemp)"
+  if ! found="$(tesseract "$image" stdout -l "$languages" 2>"$problem")"; then
+    tell "Couldn't read the text" "$(tail -n 1 "$problem")"
+    rm -f "$problem"
+    exit 1
+  fi
+  rm -f "$problem"
+  found="${found#"${found%%[![:space:]]*}"}"
+  found="${found%"${found##*[![:space:]]}"}"
+  if [[ -z $found ]]; then
+    tell "No text there" "Pick the area around the text and try again."
+    exit 0
+  fi
+  wl-copy -- "$found"
+  if ((${#found} > 200)); then
+    tell "Text copied" "${found:0:200}…"
+  else
+    tell "Text copied" "$found"
+  fi
+}
+
+case "${1:-}" in
+  text) text ;;
+  *) usage ;;
+esac
