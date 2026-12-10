@@ -48,29 +48,52 @@ start() {
   recorder=$!
   sleep 1
   if ! kill -0 "$recorder" 2>/dev/null; then
-    rm -f "$file"
+    rm -f "$file" "$state"
     tell "Can't record" "wf-recorder stopped as soon as it started, so nothing was recorded."
     exit 1
   fi
 }
 
 stop() {
-  local tries=0 file
-  if ! pkill -INT -xu "$(id -u)" wf-recorder; then
+  local file signal tries limit
+  file="$(cat "$state" 2>/dev/null)" || file=""
+  file="${file/#$HOME/\~}"
+  if ! recording; then
+    if [[ -e $state ]]; then
+      rm -f "$state"
+      tell "The recording had already stopped" "$file"
+      exit 0
+    fi
     echo "nothing is recording" >&2
+    tell "Nothing is recording"
     exit 1
   fi
-  while recording && ((tries++ < 30)); do
-    sleep 0.1
+  for signal in INT TERM KILL; do
+    pkill "-$signal" -xu "$(id -u)" wf-recorder || true
+    tries=0
+    limit=25
+    [[ $signal != INT ]] || limit=50
+    while recording && ((tries++ < limit)); do
+      sleep 0.2
+    done
+    recording || break
   done
-  file="$(cat "$state" 2>/dev/null)" || file=""
-  tell "Recording saved" "${file/#$HOME/\~}"
+  if recording; then
+    tell "The recording didn't stop" "wf-recorder still runs, even after it was killed."
+    exit 1
+  fi
+  rm -f "$state"
+  if [[ $signal == INT ]]; then
+    tell "Recording saved" "$file"
+  else
+    tell "Recording stopped" "wf-recorder had to be stopped by force, so $file may not play."
+  fi
 }
 
 case "${1:-region}" in
   region | screen) start "$1" ;;
   toggle)
-    if recording; then
+    if recording || [[ -e $state ]]; then
       stop
     else
       start region
