@@ -9,7 +9,7 @@ usage() {
 }
 
 tell() {
-  notify-send -a Recording "$@" || true
+  notify-send -a Recording -- "$@" || true
 }
 
 recording() {

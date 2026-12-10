@@ -7,7 +7,11 @@ usage() {
 }
 
 tell() {
-  notify-send -a Pick "$@" || true
+  notify-send -a Pick -- "$@" || true
+}
+
+plain() {
+  sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' <<<"$1"
 }
 
 capture() {
@@ -58,15 +62,15 @@ join() {
   password="$(field "$code" P)" || password=""
   hidden="$(field "$code" H)" || hidden=false
   kind="$(field "$code" T)" || kind=WPA
-  action="$(notify-send -a Pick -t 0 -A default=Join "Wi-Fi code for $name" "Click to join this network.")" || true
+  action="$(notify-send -a Pick -t 0 -A default=Join -- "Wi-Fi code for $name" "Click to join this network.")" || true
   [[ $action == default ]] || return 0
   if [[ -z $password || ${kind^^} == NOPASS ]]; then
     connect=(device wifi connect "$name")
     [[ $hidden != true ]] || connect+=(hidden yes)
     if problem="$(nmcli "${connect[@]}" 2>&1)"; then
-      tell "Wi-Fi joined" "$name"
+      tell "Wi-Fi joined" "$(plain "$name")"
     else
-      tell "Wi-Fi not joined" "${problem##*$'\n'}"
+      tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
     fi
     return 0
   fi
@@ -77,7 +81,7 @@ join() {
   esac
   [[ $hidden == true ]] || hidden=false
   if ! problem="$(nmcli connection add type wifi con-name "$name" ifname '*' ssid "$name" wifi.hidden "$hidden" wifi-sec.key-mgmt "$management" 2>&1)"; then
-    tell "Wi-Fi not joined" "${problem##*$'\n'}"
+    tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
     return 0
   fi
   uuid="$(sed -n 's/.*(\([0-9a-f-]\{36\}\)) successfully added.*/\1/p' <<<"$problem")"
@@ -85,10 +89,10 @@ join() {
   trap 'rm -f "$image" "$secret"' EXIT
   printf '802-11-wireless-security.%s:%s\n' "$key" "$password" >"$secret"
   if problem="$(nmcli connection up uuid "$uuid" passwd-file "$secret" 2>&1)"; then
-    tell "Wi-Fi joined" "$name"
+    tell "Wi-Fi joined" "$(plain "$name")"
   else
     nmcli connection delete uuid "$uuid" >/dev/null 2>&1 || true
-    tell "Wi-Fi not joined" "${problem##*$'\n'}"
+    tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
   fi
   rm -f "$secret"
 }
@@ -103,7 +107,7 @@ qr() {
     join "$found"
   else
     wl-copy -- "$found"
-    tell "QR code copied" "$found"
+    tell "QR code copied" "$(plain "$found")"
   fi
 }
 
@@ -113,7 +117,7 @@ text() {
   languages="$(head -n 1 "$(/usr/lib/solanum/config screenshot languages)")"
   problem="$(mktemp)"
   if ! found="$(tesseract "$image" stdout -l "$languages" 2>"$problem")"; then
-    tell "Couldn't read the text" "$(tail -n 1 "$problem")"
+    tell "Couldn't read the text" "$(plain "$(tail -n 1 "$problem")")"
     rm -f "$problem"
     exit 1
   fi
@@ -126,9 +130,9 @@ text() {
   fi
   wl-copy -- "$found"
   if ((${#found} > 200)); then
-    tell "Text copied" "${found:0:200}…"
+    tell "Text copied" "$(plain "${found:0:200}")…"
   else
-    tell "Text copied" "$found"
+    tell "Text copied" "$(plain "$found")"
   fi
 }
 
