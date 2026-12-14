@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "usage: solanum-screenshot [region|window|screen]" >&2
+  exit 1
+}
+
+tell() {
+  notify-send -a Screenshot -- "$@" || true
+}
+
+folder() {
+  local pictures
+  pictures="$(xdg-user-dir PICTURES 2>/dev/null)" || pictures=""
+  [[ -n $pictures && $pictures != "$HOME" ]] || pictures="$HOME/Pictures"
+  printf '%s/Screenshots\n' "$pictures"
+}
+
+fresh() {
+  local name at=1
+  name="$1/Screenshot from $(date '+%Y-%m-%d %H-%M-%S')"
+  file="$name.png"
+  while [[ -e $file ]]; do
+    at=$((at + 1))
+    file="$name ($at).png"
+  done
+}
+
+case "${1:-region}" in
+  region)
+    area="$(slurp -d)" || exit 0
+    where=(-g "$area")
+    ;;
+  window)
+    area="$(swaymsg -t get_tree | jq -r 'first(.. | objects | select(.focused and .pid?) | "\(.rect.x + .window_rect.x),\(.rect.y + .window_rect.y) \(.window_rect.width)x\(.window_rect.height)")')"
+    if [[ -z $area ]]; then
+      tell "No window to capture"
+      exit 1
+    fi
+    where=(-g "$area")
+    ;;
+  screen) where=(-o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')") ;;
+  *) usage ;;
+esac
+dir="$(folder)"
+mkdir -p "$dir"
+fresh "$dir"
+if ! problem="$(grim "${where[@]}" "$file" 2>&1)"; then
+  rm -f "$file"
+  tell "Couldn't take the screenshot" "${problem##*$'\n'}"
+  exit 1
+fi
+wl-copy --type image/png <"$file"
+action="$(notify-send -a Screenshot -i "$file" -A default=Edit -- "Screenshot saved" "${file/#$HOME/\~}. Click to edit it.")" || true
+[[ $action == default ]] || exit 0
+exec swappy -f "$file" -o "$file"

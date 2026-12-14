@@ -1,0 +1,13 @@
+Package: solanum-screenshot
+Architecture: all
+Maintainer: Ahmadlolbit <ahmadyassin714@gmail.com>
+Depends: solanum-desktop, grim, slurp, wf-recorder, swappy, wl-clipboard, tesseract-ocr, zbar-tools
+Recommends: xdg-user-dirs
+Section: graphics
+Priority: optional
+Homepage: https://github.com/solanumos/solanum-screenshot
+Description: Screenshots and recordings for Solanum
+ Print takes a region, Shift+Print the window and Ctrl+Print the screen: each
+ is saved, copied, and opens in swappy from its notification. Super+Print
+ records a region or stops, and Super+Shift+Print copies the text in a region.
+ The menu also reads a QR code or picks a colour from the screen.

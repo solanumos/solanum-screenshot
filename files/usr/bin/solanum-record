@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+state="${XDG_STATE_HOME:-$HOME/.local/state}/solanum/recording"
+
+usage() {
+  echo "usage: solanum-record [region|screen|toggle|stop]" >&2
+  exit 1
+}
+
+tell() {
+  notify-send -a Recording -- "$@" || true
+}
+
+recording() {
+  pgrep -xu "$(id -u)" wf-recorder >/dev/null
+}
+
+folder() {
+  local videos
+  videos="$(xdg-user-dir VIDEOS 2>/dev/null)" || videos=""
+  [[ -n $videos && $videos != "$HOME" ]] || videos="$HOME/Videos"
+  printf '%s/Recordings\n' "$videos"
+}
+
+guard() {
+  while kill -0 "$1" 2>/dev/null; do
+    if pgrep -xu "$(id -u)" swaylock >/dev/null; then
+      exec "$0" stop
+    fi
+    sleep 1
+  done
+}
+
+start() {
+  local where area dir name file at=1 recorder
+  mkdir -p "${state%/*}"
+  exec 9>"$state.lock"
+  flock -n 9 || exit 0
+  if recording; then
+    echo "already recording; solanum-record stop ends it" >&2
+    exit 1
+  fi
+  if [[ $1 == region ]]; then
+    area="$(slurp -d)" || exit 0
+    where=(-g "$area")
+  else
+    where=(-o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')")
+  fi
+  dir="$(folder)"
+  mkdir -p "$dir"
+  name="$dir/Recording from $(date '+%Y-%m-%d %H-%M-%S')"
+  file="$name.mp4"
+  while [[ -e $file ]]; do
+    at=$((at + 1))
+    file="$name ($at).mp4"
+  done
+  printf '%s\n' "$file" >"$state"
+  wf-recorder -y -D -f "$file" "${where[@]}" </dev/null >/dev/null 2>&1 9>&- &
+  recorder=$!
+  sleep 1
+  if ! kill -0 "$recorder" 2>/dev/null; then
+    rm -f "$file" "$state"
+    tell "Can't record" "wf-recorder stopped as soon as it started, so nothing was recorded."
+    exit 1
+  fi
+  guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
+}
+
+stop() {
+  local file signal tries limit
+  file="$(cat "$state" 2>/dev/null)" || file=""
+  file="${file/#$HOME/\~}"
+  if ! recording; then
+    if [[ -e $state ]]; then
+      rm -f "$state"
+      tell "The recording had already stopped" "$file"
+      exit 0
+    fi
+    echo "nothing is recording" >&2
+    tell "Nothing is recording"
+    exit 1
+  fi
+  for signal in INT TERM KILL; do
+    pkill "-$signal" -xu "$(id -u)" wf-recorder || true
+    tries=0
+    limit=25
+    [[ $signal != INT ]] || limit=50
+    while recording && ((tries++ < limit)); do
+      sleep 0.2
+    done
+    recording || break
+  done
+  if recording; then
+    tell "The recording didn't stop" "wf-recorder still runs, even after it was killed."
+    exit 1
+  fi
+  rm -f "$state"
+  if [[ $signal == INT ]]; then
+    tell "Recording saved" "$file"
+  else
+    tell "Recording stopped" "wf-recorder had to be stopped by force, so $file may not play."
+  fi
+}
+
+case "${1:-region}" in
+  region | screen) start "$1" ;;
+  toggle)
+    if recording || [[ -e $state ]]; then
+      stop
+    else
+      start region
+    fi
+    ;;
+  stop) stop ;;
+  *) usage ;;
+esac

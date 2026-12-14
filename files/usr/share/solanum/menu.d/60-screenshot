@@ -1,0 +1,9 @@
+Capture	Screenshot of a region	sleep 0.3; solanum-screenshot region
+Capture	Screenshot of a window	sleep 0.3; solanum-screenshot window
+Capture	Screenshot of the screen	sleep 0.3; solanum-screenshot screen
+Capture	Record a region	sleep 0.3; solanum-record region	! pgrep -xu "$(id -u)" wf-recorder
+Capture	Record the screen	sleep 0.3; solanum-record screen	! pgrep -xu "$(id -u)" wf-recorder
+Capture	Stop recording	solanum-record stop	pgrep -xu "$(id -u)" wf-recorder
+Capture	Colour from the screen	sleep 0.3; solanum-pick colour
+Capture	QR code from the screen	sleep 0.3; solanum-pick qr
+Capture	Text from the screen	sleep 0.3; solanum-pick text
