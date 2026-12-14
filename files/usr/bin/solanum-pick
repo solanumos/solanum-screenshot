@@ -80,7 +80,7 @@ join() {
     *) management=wpa-psk ;;
   esac
   [[ $hidden == true ]] || hidden=false
-  if ! problem="$(nmcli connection add type wifi con-name "$name" ifname '*' ssid "$name" wifi.hidden "$hidden" wifi-sec.key-mgmt "$management" 2>&1)"; then
+  if ! problem="$(LC_ALL=C nmcli connection add type wifi con-name "$name" ifname '*' ssid "$name" wifi.hidden "$hidden" wifi-sec.key-mgmt "$management" 2>&1)"; then
     tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
     return 0
   fi
