@@ -23,9 +23,16 @@ folder() {
   printf '%s/Recordings\n' "$videos"
 }
 
+locked() {
+  local status=0
+  pgrep -xu "$(id -u)" swaylock >/dev/null && return
+  /usr/lib/solanum/until-locked true 2>/dev/null || status=$?
+  ((status == 1))
+}
+
 guard() {
   while kill -0 "$1" 2>/dev/null; do
-    if pgrep -xu "$(id -u)" swaylock >/dev/null; then
+    if locked; then
       exec "$0" stop
     fi
     sleep 1
