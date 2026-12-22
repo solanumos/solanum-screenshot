@@ -74,10 +74,27 @@ start() {
   guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
 }
 
+long() {
+  (($1 < 60)) || printf '%d min ' $(($1 / 60))
+  printf '%d s\n' $(($1 % 60))
+}
+
+saved() {
+  local shown=("Recording saved" "${2%/*}, $(long "$3"). Click to watch it.")
+  exec 4< <(notify-send -p -a Recording -A default=Watch -- "${shown[@]}" || true)
+  read -r _ <&4 || true
+  {
+    read -r action <&4 || action=""
+    [[ $action != default ]] || exec xdg-open "$1"
+  } </dev/null >/dev/null 2>&1 &
+}
+
 stop() {
-  local file signal tries limit
-  file="$(cat "$state" 2>/dev/null)" || file=""
-  file="${file/#$HOME/\~}"
+  local whole file signal tries limit started
+  whole="$(cat "$state" 2>/dev/null)" || whole=""
+  started="$(stat -c %Y "$state" 2>/dev/null)" || started="$(date +%s)"
+  started=$(($(date +%s) - started))
+  file="${whole/#$HOME/\~}"
   if ! recording; then
     if [[ -e $state ]]; then
       rm -f "$state"
@@ -104,7 +121,7 @@ stop() {
   fi
   rm -f "$state"
   if [[ $signal == INT ]]; then
-    tell "Recording saved" "$file"
+    saved "$whole" "$file" "$started"
   else
     tell "Recording stopped" "wf-recorder had to be stopped by force, so $file may not play."
   fi
