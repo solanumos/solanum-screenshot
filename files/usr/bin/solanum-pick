@@ -22,14 +22,32 @@ capture() {
   grim -g "$area" "$image"
 }
 
+swatch() {
+  local edge ground line inside at size=46
+  edge="$(printf "\\\\x80%.0s" $(seq $((3 * (size + 2)))))"
+  ground="$(sed 's/../\\x&/g' <<<"$1")"
+  inside="$(printf "${ground//\\/\\\\}%.0s" $(seq "$size"))"
+  line='\x80\x80\x80'"$inside"'\x80\x80\x80'
+  printf 'P6 %d %d 255\n' "$((size + 2))" "$((size + 2))"
+  printf '%b' "$edge"
+  for at in $(seq "$size"); do
+    printf '%b' "$line"
+  done
+  printf '%b' "$edge"
+}
+
 colour() {
   local point hex
-  point="$(slurp -p)" || exit 0
+  point="$(/usr/lib/solanum/choose-area point)" || exit 0
   hex="$(grim -g "$point" -t ppm - | tail -c 3 | od -An -tx1 | tr -d ' \n')"
   [[ $hex =~ ^[0-9a-f]{6}$ ]] || exit 0
+  image="$(mktemp --suffix .ppm)"
+  trap 'rm -f "$image"' EXIT
+  swatch "$hex" >"$image"
   hex="#${hex^^}"
   wl-copy -- "$hex"
-  tell "Colour copied" "$hex"
+  notify-send -a Pick -i "$image" -- "Colour copied" "$hex" || true
+  sleep 1
 }
 
 field() {
