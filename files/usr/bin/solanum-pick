@@ -16,7 +16,7 @@ plain() {
 
 capture() {
   local area
-  area="$(slurp -d)" || exit 0
+  area="$(/usr/lib/solanum/choose-area)" || exit 0
   image="$(mktemp --suffix .png)"
   trap 'rm -f "$image"' EXIT
   grim -g "$area" "$image"

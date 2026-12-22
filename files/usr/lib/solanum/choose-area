@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+windows='.. | objects | select(.pid? and .visible? and .window_rect.width > 0)
+  | "\(.rect.x + .window_rect.x),\(.rect.y + .window_rect.y) \(.window_rect.width)x\(.window_rect.height)"'
+
+case "${1:-}" in
+  "")
+    mapfile -t look <"$(/usr/lib/solanum/config screenshot slurp)"
+    exec slurp "${look[@]}" < <(swaymsg -t get_tree 2>/dev/null | jq -r "$windows" 2>/dev/null)
+    ;;
+  *)
+    echo "usage: choose-area" >&2
+    exit 2
+    ;;
+esac

@@ -29,7 +29,7 @@ fresh() {
 
 case "${1:-region}" in
   region)
-    area="$(slurp -d)" || exit 0
+    area="$(/usr/lib/solanum/choose-area)" || exit 0
     where=(-g "$area")
     ;;
   window)
