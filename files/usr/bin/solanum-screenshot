@@ -7,7 +7,7 @@ usage() {
 }
 
 tell() {
-  notify-send -a Screenshot -- "$@" || true
+  notify-send -a Capture -- "$@" || true
 }
 
 folder() {
@@ -52,6 +52,6 @@ if ! problem="$(grim "${where[@]}" "$file" 2>&1)"; then
   exit 1
 fi
 wl-copy --type image/png <"$file"
-action="$(notify-send -a Screenshot -c picture -i "$file" -A default=Draw -- "Screenshot saved" "${dir/#$HOME/\~}, and on the clipboard. Click to draw on it.")" || true
+action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "${dir/#$HOME/\~}, and on the clipboard. Click to draw on it.")" || true
 [[ $action == default ]] || exit 0
 exec swappy -f "$file" -o "$file"

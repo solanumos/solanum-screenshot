@@ -7,7 +7,7 @@ usage() {
 }
 
 tell() {
-  notify-send -a Pick -- "$@" || true
+  notify-send -a Capture -- "$@" || true
 }
 
 plain() {
@@ -46,7 +46,7 @@ colour() {
   swatch "$hex" >"$image"
   hex="#${hex^^}"
   wl-copy -- "$hex"
-  notify-send -a Pick -i "$image" -- "Colour copied" "$hex" || true
+  notify-send -a Capture -i "$image" -- "Colour copied" "$hex" || true
   sleep 1
 }
 
@@ -80,7 +80,7 @@ join() {
   password="$(field "$code" P)" || password=""
   hidden="$(field "$code" H)" || hidden=false
   kind="$(field "$code" T)" || kind=WPA
-  action="$(notify-send -a Pick -t 0 -A default=Join -- "Wi-Fi code for $name" "Click to join this network.")" || true
+  action="$(notify-send -a Capture -t 0 -A default=Join -- "Wi-Fi code for $name" "Click to join this network.")" || true
   [[ $action == default ]] || return 0
   if [[ -z $password || ${kind^^} == NOPASS ]]; then
     connect=(device wifi connect "$name")
