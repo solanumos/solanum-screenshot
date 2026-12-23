@@ -41,13 +41,12 @@ colour() {
   point="$(/usr/lib/solanum/choose-area point)" || exit 0
   hex="$(grim -g "$point" -t ppm - | tail -c 3 | od -An -tx1 | tr -d ' \n')"
   [[ $hex =~ ^[0-9a-f]{6}$ ]] || exit 0
-  image="$(mktemp --suffix .ppm)"
-  trap 'rm -f "$image"' EXIT
+  image="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/solanum/colour-$hex.ppm"
+  mkdir -p "${image%/*}"
   swatch "$hex" >"$image"
   hex="#${hex^^}"
   wl-copy -- "$hex"
   notify-send -a Capture -i "$image" -- "Colour copied" "$hex" || true
-  sleep 1
 }
 
 field() {
