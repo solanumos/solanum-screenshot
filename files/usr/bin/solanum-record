@@ -74,6 +74,20 @@ start() {
   guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
 }
 
+playable() {
+  local at=0 all head size
+  all="$(stat -c %s "$1" 2>/dev/null)" || return 1
+  while ((at + 8 <= all)); do
+    head="$(tail -c "+$((at + 1))" "$1" 2>/dev/null | head -c 16 | od -An -v -tx1 | tr -d ' \n')" || true
+    size=$((16#${head:0:8}))
+    ((size != 1)) || size=$((16#${head:16:16}))
+    ((size >= 8)) || return 1
+    at=$((at + size))
+    [[ ${head:8:8} != 6d6f6f76 ]] || return $((at > all))
+  done
+  return 1
+}
+
 long() {
   (($1 < 60)) || printf '%d min ' $(($1 / 60))
   printf '%d s\n' $(($1 % 60))
@@ -120,8 +134,10 @@ stop() {
     exit 1
   fi
   rm -f "$state"
-  if [[ $signal == INT ]]; then
+  if [[ $signal == INT ]] && playable "$whole"; then
     saved "$whole" "$file" "$started"
+  elif [[ $signal == INT ]]; then
+    tell "This recording can't be played" "$file has no end, as when the disk is full."
   else
     tell "Recording stopped" "wf-recorder had to be stopped by force, so $file may not play."
   fi
