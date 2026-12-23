@@ -55,7 +55,10 @@ start() {
     where=(-o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')")
   fi
   dir="$(folder)"
-  mkdir -p "$dir"
+  if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w $dir ]]; then
+    tell "Can't record" "Nothing can be saved in ${dir/#$HOME/\~}."
+    exit 1
+  fi
   name="$dir/Recording from $(date '+%Y-%m-%d %H-%M-%S')"
   file="$name.mp4"
   while [[ -e $file ]]; do

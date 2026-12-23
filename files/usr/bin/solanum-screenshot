@@ -21,7 +21,8 @@ fresh() {
   local name at=1
   name="$1/Screenshot from $(date '+%Y-%m-%d %H-%M-%S')"
   file="$name.png"
-  while [[ -e $file ]]; do
+  until (set -C && : >"$file") 2>/dev/null; do
+    [[ -e $file ]] || return 1
     at=$((at + 1))
     file="$name ($at).png"
   done
@@ -44,8 +45,10 @@ case "${1:-region}" in
   *) usage ;;
 esac
 dir="$(folder)"
-mkdir -p "$dir"
-fresh "$dir"
+if ! mkdir -p "$dir" 2>/dev/null || ! fresh "$dir"; then
+  tell "Couldn't take the screenshot" "Nothing can be saved in ${dir/#$HOME/\~}."
+  exit 1
+fi
 if ! problem="$(grim "${where[@]}" "$file" 2>&1)"; then
   rm -f "$file"
   tell "Couldn't take the screenshot" "${problem##*$'\n'}"
