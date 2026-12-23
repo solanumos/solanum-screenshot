@@ -73,8 +73,18 @@ field() {
   return 1
 }
 
+saved() {
+  local uuid
+  while IFS= read -r uuid; do
+    if [[ $(nmcli -e no -g 802-11-wireless.ssid connection show uuid "$uuid" 2>/dev/null) == "$1" ]]; then
+      printf '%s\n' "$uuid"
+      return 0
+    fi
+  done < <(nmcli -g UUID,TYPE connection show 2>/dev/null | sed -n 's/:802-11-wireless$//p')
+}
+
 join() {
-  local code="${1#WIFI:}" name password hidden kind action problem connect uuid management key=psk
+  local code="${1#WIFI:}" name password hidden kind action problem connect uuid management new="" key=psk
   name="$(field "$code" S)" || name=""
   password="$(field "$code" P)" || password=""
   hidden="$(field "$code" H)" || hidden=false
@@ -97,18 +107,22 @@ join() {
     *) management=wpa-psk ;;
   esac
   [[ $hidden == true ]] || hidden=false
-  if ! problem="$(LC_ALL=C nmcli connection add type wifi con-name "$name" ifname '*' ssid "$name" wifi.hidden "$hidden" wifi-sec.key-mgmt "$management" 2>&1)"; then
-    tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
-    return 0
+  uuid="$(saved "$name")"
+  if [[ -z $uuid ]]; then
+    new=yes
+    uuid="$(</proc/sys/kernel/random/uuid)"
+    if ! problem="$(nmcli connection add type wifi con-name "$name" ifname '*' ssid "$name" connection.uuid "$uuid" wifi.hidden "$hidden" wifi-sec.key-mgmt "$management" 2>&1)"; then
+      tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
+      return 0
+    fi
   fi
-  uuid="$(sed -n 's/.*(\([0-9a-f-]\{36\}\)) successfully added.*/\1/p' <<<"$problem")"
   secret="$(mktemp)"
   trap 'rm -f "$image" "$secret"' EXIT
   printf '802-11-wireless-security.%s:%s\n' "$key" "$password" >"$secret"
   if problem="$(nmcli connection up uuid "$uuid" passwd-file "$secret" 2>&1)"; then
     tell "Wi-Fi joined" "$(plain "$name")"
   else
-    nmcli connection delete uuid "$uuid" >/dev/null 2>&1 || true
+    [[ -z $new ]] || nmcli connection delete uuid "$uuid" >/dev/null 2>&1 || true
     tell "Wi-Fi not joined" "$(plain "${problem##*$'\n'}")"
   fi
   rm -f "$secret"
