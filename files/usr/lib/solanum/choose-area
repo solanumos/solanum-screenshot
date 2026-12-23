@@ -17,7 +17,7 @@ case "${1:-}" in
   "")
     mapfile -t look <"$(/usr/lib/solanum/config screenshot slurp)"
     take_pointer &
-    exec slurp "${look[@]}" < <(swaymsg -t get_tree 2>/dev/null | jq -r "$windows" 2>/dev/null)
+    exec slurp -d "${look[@]}" < <(swaymsg -t get_tree 2>/dev/null | jq -r "$windows" 2>/dev/null)
     ;;
   point)
     take_pointer &
