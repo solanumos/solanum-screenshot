@@ -9,7 +9,7 @@ usage() {
 }
 
 tell() {
-  notify-send -a Recording -- "$@" || true
+  notify-send -a Capture -- "$@" || true
 }
 
 recording() {
@@ -49,13 +49,16 @@ start() {
     exit 1
   fi
   if [[ $1 == region ]]; then
-    area="$(slurp -d)" || exit 0
+    area="$(/usr/lib/solanum/choose-area)" || exit 0
     where=(-g "$area")
   else
     where=(-o "$(swaymsg -t get_outputs | jq -r '.[] | select(.focused) | .name')")
   fi
   dir="$(folder)"
-  mkdir -p "$dir"
+  if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w $dir ]]; then
+    tell "Can't record" "Nothing can be saved in ${dir/#$HOME/\~}."
+    exit 1
+  fi
   name="$dir/Recording from $(date '+%Y-%m-%d %H-%M-%S')"
   file="$name.mp4"
   while [[ -e $file ]]; do
@@ -74,10 +77,43 @@ start() {
   guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
 }
 
+playable() {
+  local at=0 all head kind size
+  all="$(stat -c %s "$1" 2>/dev/null)" || return 1
+  while ((at + 8 <= all)); do
+    head="$(tail -c "+$((at + 1))" "$1" 2>/dev/null | head -c 16 | od -An -v -tx1 | tr -d ' \n')" || true
+    kind="$(tail -c "+$((at + 5))" "$1" 2>/dev/null | head -c 4 | tr -dc a-z0-9)" || true
+    [[ ${#head} -ge 16 ]] || return 1
+    size=$((16#${head:0:8}))
+    ((size != 1)) || size=$((16#${head:16:16}))
+    ((size >= 8)) || return 1
+    at=$((at + size))
+    [[ $kind != moov ]] || return $((at > all))
+  done
+  return 1
+}
+
+long() {
+  (($1 < 60)) || printf '%d min ' $(($1 / 60))
+  printf '%d s\n' $(($1 % 60))
+}
+
+saved() {
+  local shown=("Recording saved" "${2%/*}, $(long "$3"). Click to watch it.")
+  exec 4< <(notify-send -p -a Capture -A default=Watch -- "${shown[@]}" || true)
+  read -r _ <&4 || true
+  {
+    read -r action <&4 || action=""
+    [[ $action != default ]] || exec xdg-open "$1"
+  } </dev/null >/dev/null 2>&1 &
+}
+
 stop() {
-  local file signal tries limit
-  file="$(cat "$state" 2>/dev/null)" || file=""
-  file="${file/#$HOME/\~}"
+  local whole file signal tries limit started
+  whole="$(cat "$state" 2>/dev/null)" || whole=""
+  started="$(stat -c %Y "$state" 2>/dev/null)" || started="$(date +%s)"
+  started=$(($(date +%s) - started))
+  file="${whole/#$HOME/\~}"
   if ! recording; then
     if [[ -e $state ]]; then
       rm -f "$state"
@@ -103,8 +139,10 @@ stop() {
     exit 1
   fi
   rm -f "$state"
-  if [[ $signal == INT ]]; then
-    tell "Recording saved" "$file"
+  if [[ $signal == INT ]] && playable "$whole"; then
+    saved "$whole" "$file" "$started"
+  elif [[ $signal == INT ]]; then
+    tell "This recording can't be played" "$file has no end, as when the disk is full."
   else
     tell "Recording stopped" "wf-recorder had to be stopped by force, so $file may not play."
   fi

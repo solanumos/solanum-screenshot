@@ -1,0 +1,12 @@
+-b
+{{ bg_strip }}99
+-c
+{{ fg_strip }}FF
+-s
+00000000
+-B
+{{ bg_strip }}99
+-w
+2
+-F
+{{ body }}
