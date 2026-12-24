@@ -37,6 +37,11 @@ guard() {
     fi
     sleep 1
   done
+  exec 8>"$state.stop"
+  flock 8
+  [[ $(cat "$state" 2>/dev/null) == "$2" ]] || return 0
+  rm -f "$state"
+  tell "The recording stopped by itself" "${2/#$HOME/\~}"
 }
 
 start() {
@@ -74,7 +79,7 @@ start() {
     tell "Can't record" "wf-recorder stopped as soon as it started, so nothing was recorded."
     exit 1
   fi
-  guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
+  guard "$recorder" "$file" </dev/null >/dev/null 2>&1 9>&- &
 }
 
 playable() {
@@ -110,6 +115,9 @@ saved() {
 
 stop() {
   local whole file signal tries limit started
+  mkdir -p "${state%/*}"
+  exec 8>"$state.stop"
+  flock -s 8
   whole="$(cat "$state" 2>/dev/null)" || whole=""
   started="$(stat -c %Y "$state" 2>/dev/null)" || started="$(date +%s)"
   started=$(($(date +%s) - started))
@@ -139,6 +147,7 @@ stop() {
     exit 1
   fi
   rm -f "$state"
+  exec 8>&-
   if [[ $signal == INT ]] && playable "$whole"; then
     saved "$whole" "$file" "$started"
   elif [[ $signal == INT ]]; then
