@@ -160,6 +160,9 @@ stop() {
 case "${1:-region}" in
   region | screen) start "$1" ;;
   toggle)
+    if ! recording && [[ -e $state ]] && (($(stat -c %Y "$state") < $(awk '$1 == "btime" { print $2 }' /proc/stat))); then
+      rm -f "$state"
+    fi
     if recording || [[ -e $state ]]; then
       stop
     else
