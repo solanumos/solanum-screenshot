@@ -17,11 +17,11 @@ folder() {
   printf '%s/Screenshots\n' "$pictures"
 }
 
-fresh() {
+keep() {
   local name at=1
-  name="$1/Screenshot from $(date '+%Y-%m-%d %H-%M-%S')"
+  name="$2/Screenshot from $(date '+%Y-%m-%d %H-%M-%S')"
   file="$name.png"
-  until (set -C && : >"$file") 2>/dev/null; do
+  until mv --update=none-fail -- "$1" "$file" 2>/dev/null; do
     [[ -e $file ]] || return 1
     at=$((at + 1))
     file="$name ($at).png"
@@ -45,15 +45,21 @@ case "${1:-region}" in
   *) usage ;;
 esac
 dir="$(folder)"
-if ! mkdir -p "$dir" 2>/dev/null || ! fresh "$dir"; then
+unsaved() {
   tell "Couldn't take the screenshot" "Nothing can be saved in ${dir/#$HOME/\~}."
   exit 1
+}
+
+if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w $dir ]]; then
+  unsaved
 fi
-if ! problem="$(grim "${where[@]}" "$file" 2>&1)"; then
-  rm -f "$file"
+part="$dir/.screenshot.$$.part"
+trap 'rm -f "$part"' EXIT
+if ! problem="$(grim "${where[@]}" "$part" 2>&1)"; then
   tell "Couldn't take the screenshot" "${problem##*$'\n'}"
   exit 1
 fi
+keep "$part" "$dir" || unsaved
 wl-copy --type image/png <"$file"
 action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "${dir/#$HOME/\~}, and on the clipboard. Click to draw on it.")" || true
 [[ $action == default ]] || exit 0
