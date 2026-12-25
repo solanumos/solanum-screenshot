@@ -57,6 +57,10 @@ fi
 wl-copy --type image/png <"$file"
 action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "${dir/#$HOME/\~}, and on the clipboard. Click to draw on it.")" || true
 [[ $action == default ]] || exit 0
+settings="${XDG_CONFIG_HOME:-$HOME/.config}/swappy"
+if [[ ! -e $settings/config && ! -L $settings/config ]] && mkdir -p "$settings" 2>/dev/null; then
+  printf '[Default]\nshow_panel=true\n' 2>/dev/null >"$settings/config" || true
+fi
 before="$(sha256sum <"$file")"
 swappy -f "$file" -o "$file"
 if [[ $(sha256sum <"$file") != "$before" && $(wl-paste --list-types 2>/dev/null) == *image/png* ]]; then
