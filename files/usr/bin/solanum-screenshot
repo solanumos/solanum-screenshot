@@ -64,7 +64,7 @@ if ! problem="$(grim "${where[@]}" "$part" 2>&1)"; then
   exit 1
 fi
 keep "$part" "$dir" || unsaved
-said="Copied, and saved in ${dir##*/}."
+said="Copied. It's in ${dir##*/}."
 copy "$file" || said="Saved in ${dir##*/}, but it couldn't be copied."
 action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "$said Click to draw on it.")" || true
 [[ $action == default ]] || exit 0
