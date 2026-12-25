@@ -10,6 +10,10 @@ tell() {
   notify-send -a Capture -- "$@" || true
 }
 
+copy() {
+  timeout 5 wl-copy --type image/png <"$1" 2>/dev/null
+}
+
 folder() {
   local pictures
   pictures="$(xdg-user-dir PICTURES 2>/dev/null)" || pictures=""
@@ -60,8 +64,9 @@ if ! problem="$(grim "${where[@]}" "$part" 2>&1)"; then
   exit 1
 fi
 keep "$part" "$dir" || unsaved
-wl-copy --type image/png <"$file"
-action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "${dir/#$HOME/\~}, and on the clipboard. Click to draw on it.")" || true
+said="Copied, and saved in ${dir##*/}."
+copy "$file" || said="Saved in ${dir##*/}, but it couldn't be copied."
+action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "$said Click to draw on it.")" || true
 [[ $action == default ]] || exit 0
 settings="${XDG_CONFIG_HOME:-$HOME/.config}/swappy"
 if [[ ! -e $settings/config && ! -L $settings/config ]] && mkdir -p "$settings" 2>/dev/null; then
@@ -69,6 +74,6 @@ if [[ ! -e $settings/config && ! -L $settings/config ]] && mkdir -p "$settings" 
 fi
 before="$(sha256sum <"$file")"
 swappy -f "$file" -o "$file"
-if [[ $(sha256sum <"$file") != "$before" && $(wl-paste --list-types 2>/dev/null) == *image/png* ]]; then
-  wl-copy --type image/png <"$file"
+if [[ $(sha256sum <"$file") != "$before" && $(timeout 5 wl-paste --list-types 2>/dev/null) == *image/png* ]]; then
+  copy "$file" || tell "The drawing wasn't copied" "It is saved in ${dir##*/}."
 fi
