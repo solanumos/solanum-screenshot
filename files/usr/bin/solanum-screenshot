@@ -74,6 +74,6 @@ if [[ ! -e $settings/config && ! -L $settings/config ]] && mkdir -p "$settings" 
 fi
 before="$(sha256sum <"$file")"
 swappy -f "$file" -o "$file"
-if [[ $(sha256sum <"$file") != "$before" && $(timeout 5 wl-paste --list-types 2>/dev/null) == *image/png* ]]; then
+if [[ $(sha256sum <"$file") != "$before" && $(timeout 5 wl-paste --type image/png 2>/dev/null | sha256sum) == "$before" ]]; then
   copy "$file" || tell "The drawing wasn't copied" "It is saved in ${dir##*/}."
 fi
