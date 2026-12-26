@@ -105,7 +105,7 @@ long() {
 
 saved() {
   local folder="${1%/*}"
-  local shown=("Recording saved" "$(long "$2"), saved in ${folder##*/}. Click to watch it.")
+  local shown=("Recording saved" "$(long "$2") without sound, saved in ${folder##*/}. Click to watch it.")
   exec 4< <(notify-send -p -a Capture -A default=Watch -- "${shown[@]}" || true)
   read -r _ <&4 || true
   {
