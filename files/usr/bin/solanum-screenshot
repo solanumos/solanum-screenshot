@@ -10,6 +10,10 @@ tell() {
   notify-send -a Capture -- "$@" || true
 }
 
+copy() {
+  timeout 5 wl-copy --type image/png <"$1" 2>/dev/null
+}
+
 folder() {
   local pictures
   pictures="$(xdg-user-dir PICTURES 2>/dev/null)" || pictures=""
@@ -17,11 +21,11 @@ folder() {
   printf '%s/Screenshots\n' "$pictures"
 }
 
-fresh() {
+keep() {
   local name at=1
-  name="$1/Screenshot from $(date '+%Y-%m-%d %H-%M-%S')"
+  name="$2/Screenshot from $(date '+%Y-%m-%d %H-%M-%S')"
   file="$name.png"
-  until (set -C && : >"$file") 2>/dev/null; do
+  until mv --update=none-fail -- "$1" "$file" 2>/dev/null; do
     [[ -e $file ]] || return 1
     at=$((at + 1))
     file="$name ($at).png"
@@ -45,16 +49,31 @@ case "${1:-region}" in
   *) usage ;;
 esac
 dir="$(folder)"
-if ! mkdir -p "$dir" 2>/dev/null || ! fresh "$dir"; then
+unsaved() {
   tell "Couldn't take the screenshot" "Nothing can be saved in ${dir/#$HOME/\~}."
   exit 1
+}
+
+if ! mkdir -p "$dir" 2>/dev/null || [[ ! -w $dir ]]; then
+  unsaved
 fi
-if ! problem="$(grim "${where[@]}" "$file" 2>&1)"; then
-  rm -f "$file"
+part="$dir/.screenshot.$$.part"
+trap 'rm -f "$part"' EXIT
+if ! problem="$(grim "${where[@]}" "$part" 2>&1)"; then
   tell "Couldn't take the screenshot" "${problem##*$'\n'}"
   exit 1
 fi
-wl-copy --type image/png <"$file"
-action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "${dir/#$HOME/\~}, and on the clipboard. Click to draw on it.")" || true
+keep "$part" "$dir" || unsaved
+said="Copied. It's in ${dir##*/}."
+copy "$file" || said="Saved in ${dir##*/}, but it couldn't be copied."
+action="$(notify-send -a Capture -c picture -i "$file" -A default=Draw -- "Screenshot saved" "$said Click to draw on it.")" || true
 [[ $action == default ]] || exit 0
-exec swappy -f "$file" -o "$file"
+settings="${XDG_CONFIG_HOME:-$HOME/.config}/swappy"
+if [[ ! -e $settings/config && ! -L $settings/config ]] && mkdir -p "$settings" 2>/dev/null; then
+  printf '[Default]\nshow_panel=true\n' 2>/dev/null >"$settings/config" || true
+fi
+before="$(sha256sum <"$file")"
+swappy -f "$file" -o "$file"
+if [[ $(sha256sum <"$file") != "$before" && $(timeout 5 wl-paste --type image/png 2>/dev/null | sha256sum) == "$before" ]]; then
+  copy "$file" || tell "The drawing wasn't copied" "It is saved in ${dir##*/}."
+fi

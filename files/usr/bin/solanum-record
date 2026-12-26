@@ -37,6 +37,11 @@ guard() {
     fi
     sleep 1
   done
+  exec 8>"$state.stop"
+  flock 8
+  [[ $(cat "$state" 2>/dev/null) == "$2" ]] || return 0
+  rm -f "$state"
+  tell "The recording stopped by itself" "${2/#$HOME/\~}"
 }
 
 start() {
@@ -71,10 +76,10 @@ start() {
   sleep 1
   if ! kill -0 "$recorder" 2>/dev/null; then
     rm -f "$file" "$state"
-    tell "Can't record" "wf-recorder stopped as soon as it started, so nothing was recorded."
+    tell "Can't record" "The recorder stopped as soon as it started. Nothing was recorded."
     exit 1
   fi
-  guard "$recorder" </dev/null >/dev/null 2>&1 9>&- &
+  guard "$recorder" "$file" </dev/null >/dev/null 2>&1 9>&- &
 }
 
 playable() {
@@ -99,7 +104,8 @@ long() {
 }
 
 saved() {
-  local shown=("Recording saved" "${2%/*}, $(long "$3"). Click to watch it.")
+  local folder="${1%/*}"
+  local shown=("Recording saved" "$(long "$2") without sound, saved in ${folder##*/}. Click to watch it.")
   exec 4< <(notify-send -p -a Capture -A default=Watch -- "${shown[@]}" || true)
   read -r _ <&4 || true
   {
@@ -110,6 +116,9 @@ saved() {
 
 stop() {
   local whole file signal tries limit started
+  mkdir -p "${state%/*}"
+  exec 8>"$state.stop"
+  flock -s 8
   whole="$(cat "$state" 2>/dev/null)" || whole=""
   started="$(stat -c %Y "$state" 2>/dev/null)" || started="$(date +%s)"
   started=$(($(date +%s) - started))
@@ -135,22 +144,26 @@ stop() {
     recording || break
   done
   if recording; then
-    tell "The recording didn't stop" "wf-recorder still runs, even after it was killed."
+    tell "The recording didn't stop" "The recorder is still running. Log out to stop it."
     exit 1
   fi
   rm -f "$state"
+  exec 8>&-
   if [[ $signal == INT ]] && playable "$whole"; then
-    saved "$whole" "$file" "$started"
+    saved "$whole" "$started"
   elif [[ $signal == INT ]]; then
-    tell "This recording can't be played" "$file has no end, as when the disk is full."
+    tell "This recording can't be played" "$file wasn't finished. The disk may be full."
   else
-    tell "Recording stopped" "wf-recorder had to be stopped by force, so $file may not play."
+    tell "Recording stopped" "The recorder had to be stopped by force, so $file may not play."
   fi
 }
 
 case "${1:-region}" in
   region | screen) start "$1" ;;
   toggle)
+    if ! recording && [[ -e $state ]] && (($(stat -c %Y "$state") < $(awk '$1 == "btime" { print $2 }' /proc/stat))); then
+      rm -f "$state"
+    fi
     if recording || [[ -e $state ]]; then
       stop
     else
